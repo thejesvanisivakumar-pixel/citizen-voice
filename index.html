@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Citizen Voice — Universal Accessibility AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #070b14; color: #f8fafc; display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #0f172a; border-right: 1px solid #1e293b; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+    .brand { font-size: 22px; font-weight: 800; color: #38bdf8; margin-bottom: 14px; }
+    .nav-btn { padding: 14px; border-radius: 12px; border: none; background: transparent; color: #cbd5e1; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; transition: 0.2s; }
+    .nav-btn.active, .nav-btn:hover { background: #1e293b; color: #38bdf8; border-left: 4px solid #38bdf8; }
+    .main { flex: 1; padding: 26px; max-width: 980px; margin: auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; flex-wrap: wrap; gap: 12px; }
+    select { padding: 10px 14px; border-radius: 12px; background: #1e293b; color: #fbbf24; border: 2px solid #38bdf8; font-size: 15px; font-weight: bold; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* Voice Orb */
+    .orb-box { text-align: center; background: #0f172a; border: 1px solid #1e293b; border-radius: 22px; padding: 34px; margin-bottom: 18px; }
+    .orb { width: 135px; height: 135px; margin: auto; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #38bdf8, #0284c7, #1e1b4b); display: flex; align-items: center; justify-content: center; font-size: 44px; cursor: pointer; box-shadow: 0 0 38px rgba(56, 189, 248, 0.45); transition: 0.25s; }
+    .orb.listening { background: radial-gradient(circle at 30% 30%, #f87171, #dc2626, #450a0a); box-shadow: 0 0 55px rgba(239, 68, 68, 0.85); transform: scale(1.07); }
+    .chat-card { background: #0f172a; border: 1px solid #1e293b; border-radius: 18px; padding: 20px; }
+    .input-row { display: flex; gap: 10px; margin-top: 16px; }
+    .input-row input { flex: 1; padding: 13px; border-radius: 12px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 15px; }
+    .input-row button { padding: 13px 20px; border-radius: 12px; border: none; background: #0284c7; color: #fff; font-weight: bold; cursor: pointer; }
+
+    /* Embedded Webcam */
+    .cam-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+    .cam-wrap { position: relative; background: #000; border-radius: 16px; overflow: hidden; border: 2px solid #38bdf8; }
+    video, canvas { width: 100%; display: block; transform: scaleX(-1); }
+    canvas { position: absolute; top: 0; left: 0; }
+    .guide-box { background: #0f172a; padding: 18px; border-radius: 16px; border: 1px solid #1e293b; }
+    .sign-pill { padding: 11px; background: #1e293b; border-radius: 10px; margin-bottom: 10px; font-size: 14px; }
+
+    /* OS Control Grid & Logs */
+    .os-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .os-btn { padding: 18px; background: #0f172a; border: 1px solid #38bdf8; border-radius: 14px; color: #f8fafc; text-align: left; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .os-btn:hover { background: #1e293b; }
+    table { width: 100%; border-collapse: collapse; background: #0f172a; border-radius: 12px; overflow: hidden; }
+    th, td { padding: 13px; border-bottom: 1px solid #1e293b; text-align: left; font-size: 14px; }
+    th { color: #fbbf24; background: #1e293b; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">🎙️ Citizen Voice</div>
+    <button class="nav-btn active" onclick="openTab('voiceTab', this)">🗣️ Voice Assistant</button>
+    <button class="nav-btn" onclick="openTab('camTab', this)">🤟 Live Sign Camera</button>
+    <button class="nav-btn" onclick="openTab('osTab', this)">⚙️ Laptop Controls</button>
+    <button class="nav-btn" onclick="openTab('logTab', this)">📊 Activity Logs</button>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <h2 style="margin:0;">Universal Accessibility AI</h2>
+      <select id="langSelect">
+        <option value="en-IN" data-code="en">English (India)</option>
+        <option value="ta-IN" data-code="ta">தமிழ் (Tamil)</option>
+        <option value="hi-IN" data-code="hi">हिन्दी (Hindi)</option>
+        <option value="te-IN" data-code="te">తెలుగు (Telugu)</option>
+        <option value="kn-IN" data-code="kn">ಕನ್ನಡ (Kannada)</option>
+        <option value="ml-IN" data-code="ml">മലയാളം (Malayalam)</option>
+      </select>
+    </div>
+
+    <!-- Page 1: Voice Assistant -->
+    <div id="voiceTab" class="page active">
+      <div class="orb-box">
+        <div id="orb" class="orb" onclick="startVoice()">🎙️</div>
+        <p id="status" style="color:#94a3b8; margin-top:14px; font-weight:600;">Tap the glowing orb & speak in Tamil, English, Hindi, Telugu, Kannada, or Malayalam</p>
+      </div>
+      <div class="chat-card">
+        <div id="userOut" style="color:#cbd5e1; margin-bottom:10px;">You: —</div>
+        <div id="aiOut" style="color:#38bdf8; font-size:19px; font-weight:600;">Assistant: Ready! Try saying "Open WhatsApp and YouTube" or ask any question.</div>
+        <div class="input-row">
+          <input id="txtInput" placeholder="Type a command or question..." onkeydown="if(event.key==='Enter') sendText(this.value)" />
+          <button onclick="sendText(document.getElementById('txtInput').value)">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 2: Embedded Sign Camera -->
+    <div id="camTab" class="page">
+      <div class="cam-grid">
+        <div class="cam-wrap">
+          <video id="webcam" autoplay playsinline></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <div class="guide-box">
+          <h3 style="margin-top:0; color:#38bdf8;">Sign Language Triggers</h3>
+          <div id="signStatus" style="padding:10px; background:#14532d; color:#4ade80; border-radius:8px; font-weight:bold; margin-bottom:12px;">Camera Ready — Hold Gesture 1.2s</div>
+          <div class="sign-pill">☝️ <strong>1 Finger:</strong> Open WhatsApp Web</div>
+          <div class="sign-pill">✌️ <strong>2 Fingers:</strong> Open YouTube</div>
+          <div class="sign-pill">🤟 <strong>3 Fingers:</strong> Open Wi-Fi Settings</div>
+          <div class="sign-pill">🖐️ <strong>Open Palm (4):</strong> Open Google & Notifications</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 3: Quick Laptop OS Controls -->
+    <div id="osTab" class="page">
+      <div class="os-grid">
+        <button class="os-btn" onclick="sendText('Open WhatsApp')">💬 Open WhatsApp Web</button>
+        <button class="os-btn" onclick="sendText('Open YouTube')">🎬 Open YouTube</button>
+        <button class="os-btn" onclick="sendText('Open Wi-Fi settings')">📶 Open Wi-Fi Settings</button>
+        <button class="os-btn" onclick="sendText('Open Bluetooth settings')">🔵 Open Bluetooth Settings</button>
+        <button class="os-btn" onclick="sendText('Open notifications')">🔔 Windows Notifications</button>
+        <button class="os-btn" onclick="sendText('Volume up')">🔊 Volume Up</button>
+      </div>
+    </div>
+
+    <!-- Page 4: Persistent Activity Logs -->
+    <div id="logTab" class="page">
+      <table>
+        <thead><tr><th>Time</th><th>Language</th><th>Input</th><th>Assistant Reply</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>
+    let camOn = false, lastG = "", holdStart = 0, cooldown = 0;
+
+    function openTab(id, btn) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+      if (id === 'camTab' && !camOn) initCam();
+      if (id === 'logTab') fetchLogs();
+    }
+
+    function speakOut(text, locale) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = locale;
+      window.speechSynthesis.speak(utter);
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = SpeechRec ? new SpeechRec() : null;
+    if (rec) {
+      rec.onresult = (e) => sendText(e.results[0][0].transcript);
+      rec.onend = () => {
+        document.getElementById('orb').classList.remove('listening');
+        document.getElementById('status').innerText = "Tap the glowing orb to speak again";
+      };
+    }
+
+    function startVoice() {
+      if (!rec) return alert("Please open in Google Chrome or Microsoft Edge.");
+      rec.lang = document.getElementById('langSelect').value;
+      document.getElementById('orb').classList.add('listening');
+      document.getElementById('status').innerText = "Listening...";
+      rec.start();
+    }
+
+    async function sendText(text) {
+      if (!text.trim()) return;
+      document.getElementById('txtInput').value = "";
+      const sel = document.getElementById('langSelect');
+      const locale = sel.value;
+      const lang = sel.options[sel.selectedIndex].getAttribute('data-code');
+
+      document.getElementById('userOut').innerText = "You: " + text;
+      document.getElementById('aiOut').innerText = "Assistant: Processing...";
+
+      const res = await fetch('/api/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, language: lang })
+      });
+      const data = await res.json();
+      document.getElementById('aiOut').innerText = "Assistant: " + data.reply;
+      speakOut(data.reply, locale);
+    }
+
+    async function fetchLogs() {
+      const res = await fetch('/api/logs');
+      const rows = await res.json();
+      document.getElementById('logBody').innerHTML = rows.map(r =>
+        `<tr><td>${r.time}</td><td>${r.language}</td><td>${r.input}</td><td>${r.reply}</td></tr>`
+      ).join('');
+    }
+
+    function initCam() {
+      camOn = true;
+      const video = document.getElementById('webcam');
+      const canvas = document.getElementById('overlay');
+      const ctx = canvas.getContext('2d');
+      const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+      hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.7 });
+
+      const commands = {
+        "1": "Open WhatsApp",
+        "2": "Open YouTube",
+        "3": "Open Wi-Fi settings",
+        "4": "Open Google and notifications"
+      };
+
+      hands.onResults(res => {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) return;
+        const lm = res.multiHandLandmarks[0];
+        drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: '#38bdf8', lineWidth: 3 });
+        drawLandmarks(ctx, lm, { color: '#fbbf24', lineWidth: 2 });
+
+        const count = [8, 12, 16, 20].map(i => lm[i].y < lm[i - 2].y ? 1 : 0).reduce((a, b) => a + b, 0);
+        const g = commands[String(count)] ? String(count) : "";
+        document.getElementById('signStatus').innerText = g ? `Detected: ${g} Finger(s)` : "Hand Visible";
+
+        const now = Date.now();
+        if (g && now > cooldown) {
+          if (g === lastG) {
+            if (now - holdStart > 1200) {
+              sendText(commands[g]);
+              cooldown = now + 4000;
+              lastG = "";
+            }
+          } else {
+            lastG = g;
+            holdStart = now;
+          }
+        }
+      });
+
+      new Camera(video, { onFrame: async () => await hands.send({ image: video }), width: 480, height: 360 }).start();
+    }
+  </script>
+</body>
+</html>
